@@ -5,12 +5,13 @@
 // into the second half of that window, price up at least 40% yet pinned
 // near the window high, and no single wallet dominating the buy side.
 // Coins are only touched while their real SOL reserve sits in a band
-// (10..50) where the 1%-of-reserve order cap still permits real size.
+// (12..33.5) where the 1%-of-reserve order cap still permits real size.
 //
 // Positions are built as a ladder: an opening slice of an equity-scaled
-// stake, then cap-sized top-ups on later batches while flow holds and
-// the position is not underwater. Profit is banked in two tranches
-// (+80%, +200%), the remainder trails its peak, and losers are cut at a
+// stake capped at 6 SOL per coin, then cap-sized top-ups on later
+// batches while flow holds and the position is not underwater. Profit
+// is banked in two half tranches (+80%, +200%), the remainder trails
+// its peak, and losers are cut at a
 // fixed stop measured on liquidation value. A drawdown brake stops new
 // entries and then flattens everything well ahead of the 50% limit.
 // Small probe round trips on liquid coins keep the distinct-coin
@@ -23,16 +24,16 @@ import { runBot, type Batch, type BotState, type OrderInput, type Pubkey } from 
 const SOL = 1e9;
 const FEE_HAIRCUT = 0.9875;
 const TAPE_SLOTS = 14;
-const RESERVE_MIN = 10;
-const RESERVE_MAX = 35;
+const RESERVE_MIN = 12;
+const RESERVE_MAX = 33.5;
 const STAKE_SHARE = 0.52;
 const OPENING_SHARE = 0.2;
 const STOP_LOSS = 0.2; // grade-local sweep winner with STAKE_SHARE 0.6 and the 10..50 reserve band
 const TRAIL_GIVEBACK = 0.35;
 const TRAIL_ARM_AT = 0.1;
 const BANK_LEVELS: Array<[number, number]> = [
-  [0.8, 0.35],
-  [2.0, 0.35],
+  [0.8, 0.5],
+  [2.0, 0.5],
 ];
 const HOLD_LIMIT = 800;
 const REENTRY_WAIT = 500;
@@ -219,7 +220,7 @@ await runBot({
     }
 
     // Entries and ladder top-ups, strongest tape first.
-    const stake = Math.max(1, Math.min(200, equity * STAKE_SHARE));
+    const stake = Math.max(1, Math.min(6, equity * STAKE_SHARE));
     let freeSol = Number(state.freeCashLamports()) / SOL;
     let gross = 0;
     for (const pos of state.positions.values()) gross += Number(pos.cost_lamports) / SOL;
