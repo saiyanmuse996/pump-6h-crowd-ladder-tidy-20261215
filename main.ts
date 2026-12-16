@@ -2,18 +2,20 @@
 //
 // Entry thesis: chase only tapes where a crowd is already piling in --
 // many separate buyers inside a 14-slot window, net inflow still rising
-// into the second half of that window, price up at least 40% yet pinned
-// near the window high, and no single wallet dominating the buy side.
-// Coins are only touched while their real SOL reserve sits in a band
-// (12..33.5) where the 1%-of-reserve order cap still permits real size.
+// into the second half of that window, price up at least 45% yet pinned
+// near the window high, sells under 45% of buys, and no single wallet
+// dominating the buy side. Only young coins (15..600 slots old) whose
+// real SOL reserve sits in a band (12..33.5) where the 1%-of-reserve
+// order cap still permits real size.
 //
 // Positions are built as a ladder: an opening slice of an equity-scaled
-// stake capped at 6 SOL per coin, then cap-sized top-ups on later
-// batches while flow holds and the position is not underwater. Profit
-// is banked in two half tranches (+80%, +200%), the remainder trails
-// its peak, and losers are cut at a
-// fixed stop measured on liquidation value. A drawdown brake stops new
-// entries and then flattens everything well ahead of the 50% limit.
+// stake (56% of equity, capped at 6 SOL per coin), then cap-sized
+// top-ups on later batches while flow holds and the position is not
+// underwater. Profit is banked in two half tranches (+80%, +200%),
+// the remainder trails its peak with a wide 45% giveback, a position
+// that peaked +30% and fell back to cost is exited at breakeven, and
+// losers are cut at a 27% stop measured on liquidation value.
+// A drawdown brake stops new entries and then flattens everything well ahead of the 50% limit.
 // Small probe round trips on liquid coins keep the distinct-coin
 // guardrail satisfied in a quiet window.
 //
@@ -26,10 +28,10 @@ const FEE_HAIRCUT = 0.9875;
 const TAPE_SLOTS = 14;
 const RESERVE_MIN = 12;
 const RESERVE_MAX = 33.5;
-const STAKE_SHARE = 0.52;
+const STAKE_SHARE = 0.56;
 const OPENING_SHARE = 0.2;
-const STOP_LOSS = 0.2; // grade-local sweep winner with STAKE_SHARE 0.6 and the 10..50 reserve band
-const TRAIL_GIVEBACK = 0.35;
+const STOP_LOSS = 0.27;
+const TRAIL_GIVEBACK = 0.45;
 const TRAIL_ARM_AT = 0.1;
 const BANK_LEVELS: Array<[number, number]> = [
   [0.8, 0.5],
@@ -91,7 +93,7 @@ function recentFlow(t: Tape, now: number): number {
 // Returns a ranking score for an extreme-crowd tape, or -1 to pass.
 function crowdSignal(t: Tape, now: number, reserveSol: number): number {
   if (reserveSol < RESERVE_MIN || reserveSol > RESERVE_MAX) return -1;
-  if (t.bornAt === null || now - t.bornAt < 15) return -1;
+  if (t.bornAt === null || now - t.bornAt < 15 || now - t.bornAt > 600) return -1;
   let bought = 0;
   let sold = 0;
   let buyCount = 0;
@@ -121,10 +123,11 @@ function crowdSignal(t: Tape, now: number, reserveSol: number): number {
     lastPx = p.px;
   }
   const net = bought - sold;
+  if (sold > 0.45 * bought) return -1;
   if (buyCount < 8 || byBuyer.size < 22 || net < 1) return -1;
   if (anchorPx <= 0 || lastPx <= 0) return -1;
   const rise = lastPx / anchorPx - 1;
-  if (rise < 0.4 || rise > 5) return -1;
+  if (rise < 0.45 || rise > 5) return -1;
   if (lastPx < highPx * 0.92) return -1;
   if (lateNet <= 0 || lateNet < 1.3 * earlyNet) return -1;
   let biggest = 0;
@@ -202,7 +205,7 @@ await runBot({
       const stopped = value < cost * (1 - STOP_LOSS);
       const trailed =
         h.best >= cost * (1 + TRAIL_ARM_AT) && value < h.best * (1 - TRAIL_GIVEBACK);
-      const stale = now - h.since > HOLD_LIMIT && value < cost * 1.5;
+      const stale = (now - h.since > HOLD_LIMIT && value < cost * 1.5) || (h.best >= cost * 1.3 && value < cost * 1.02);
       if (h.isProbe || drawdown > FLATTEN_AT || stopped || trailed || stale) {
         orders.push({ side: 'sell', mint, token_amount: pos.token_amount, max_slippage_bps: 10_000 });
         inFlight.add(mint);
