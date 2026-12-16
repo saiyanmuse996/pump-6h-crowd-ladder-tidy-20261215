@@ -2,14 +2,15 @@
 //
 // Entry thesis: chase only tapes where a crowd is already piling in --
 // many separate buyers inside a 14-slot window, net inflow still rising
-// into the second half of that window, price up at least 45% yet pinned
+// into the second half of that window, price up at least 30% yet pinned
 // near the window high, sells under 45% of buys, and no single wallet
 // dominating the buy side. Only young coins (15..600 slots old) whose
 // real SOL reserve sits in a band (12..33.5) where the 1%-of-reserve
 // order cap still permits real size.
 //
 // Positions are built as a ladder: an opening slice of an equity-scaled
-// stake (56% of equity, capped at 6 SOL per coin), then cap-sized
+// stake (56% of equity; the per-coin cap starts at 6 SOL and ramps
+// up by 0.2 SOL per SOL of equity above 12, to at most 12), then cap-sized
 // top-ups on later batches while flow holds and the position is not
 // underwater. Profit is banked in two half tranches (+80%, +200%),
 // the remainder trails its peak with a wide 45% giveback, a position
@@ -37,7 +38,7 @@ const BANK_LEVELS: Array<[number, number]> = [
   [0.8, 0.5],
   [2.0, 0.5],
 ];
-const HOLD_LIMIT = 800;
+const HOLD_LIMIT = 1600;
 const REENTRY_WAIT = 500;
 const MAX_TRIES_PER_COIN = 2;
 const GROSS_CAP = 1.2;
@@ -127,9 +128,9 @@ function crowdSignal(t: Tape, now: number, reserveSol: number): number {
   if (buyCount < 8 || byBuyer.size < 22 || net < 1) return -1;
   if (anchorPx <= 0 || lastPx <= 0) return -1;
   const rise = lastPx / anchorPx - 1;
-  if (rise < 0.45 || rise > 5) return -1;
+  if (rise < 0.3 || rise > 5) return -1;
   if (lastPx < highPx * 0.92) return -1;
-  if (lateNet <= 0 || lateNet < 1.3 * earlyNet) return -1;
+  if (lateNet <= 0 || lateNet < 1.0 * earlyNet) return -1;
   let biggest = 0;
   for (const v of byBuyer.values()) biggest = Math.max(biggest, v);
   if (biggest > 0.65 * bought) return -1;
@@ -223,7 +224,7 @@ await runBot({
     }
 
     // Entries and ladder top-ups, strongest tape first.
-    const stake = Math.max(1, Math.min(6, equity * STAKE_SHARE));
+    const stake = Math.max(1, Math.min(6 + Math.max(0, equity - 12) * 0.2, 12, equity * STAKE_SHARE));
     let freeSol = Number(state.freeCashLamports()) / SOL;
     let gross = 0;
     for (const pos of state.positions.values()) gross += Number(pos.cost_lamports) / SOL;
