@@ -29,10 +29,10 @@ const FEE_HAIRCUT = 0.9875;
 const TAPE_SLOTS = 14;
 const RESERVE_MIN = 12;
 const RESERVE_MAX = 33.5;
-const STAKE_SHARE = 0.56;
+const STAKE_SHARE = 0.64;
 const OPENING_SHARE = 0.2;
 const STOP_LOSS = 0.27;
-const TRAIL_GIVEBACK = 0.45;
+const TRAIL_GIVEBACK = 0.5;
 const TRAIL_ARM_AT = 0.1;
 const BANK_LEVELS: Array<[number, number]> = [
   [0.8, 0.5],
@@ -124,11 +124,11 @@ function crowdSignal(t: Tape, now: number, reserveSol: number): number {
     lastPx = p.px;
   }
   const net = bought - sold;
-  if (sold > 0.45 * bought) return -1;
+  if (sold > 0.45 * bought || sold < 0.1 * bought) return -1;
   if (buyCount < 8 || byBuyer.size < 22 || net < 1) return -1;
   if (anchorPx <= 0 || lastPx <= 0) return -1;
   const rise = lastPx / anchorPx - 1;
-  if (rise < 0.3 || rise > 5) return -1;
+  if (rise < 0.27 || rise > 5) return -1;
   if (lastPx < highPx * 0.92) return -1;
   if (lateNet <= 0 || lateNet < 1.0 * earlyNet) return -1;
   let biggest = 0;
